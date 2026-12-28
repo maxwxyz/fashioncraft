@@ -26,6 +26,7 @@ pub mod bake;
 pub mod body_comfort;
 pub mod bvh_import;
 pub mod contact;
+pub mod convert;
 pub mod document;
 pub mod energy;
 pub mod fabric_kit;

@@ -74,7 +74,7 @@ restart/release protocols. See [its evidence and limitations](settling-zoo.md).
 | `fitting.rs` | Arrangement, cache and transactional steps | FittingProject → FittingScene |
 | `solver.rs` | Implicit Euler, Newton/PCG, Armijo | Compiled model + state → state/metrics |
 | `project.rs` | Legacy single-panel scene format | `Project` JSON v1 |
-| `bin/cloth-template.rs` | Headless CLI | example / validate / bake / simulate |
+| `bin/cloth-template.rs` | Headless CLI | example / validate / bake / import / print / simulate |
 | `editor.rs`, `render.rs` | Interface and display | Consumers of the CPU model |
 | `ogc/` | Feasible regions, VF/EE, barriers and bounds | Topology + positions → contacts + conservative radii |
 | `ogc/simd.rs` | Runtime-dispatched f64 edge-pair geometry | Four independent pairs per AVX packet; scalar oracle/fallback, unchanged current distances and movement bounds; [validation](cpu-contacts-and-jitter.md) |

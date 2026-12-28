@@ -1,5 +1,16 @@
 # Repository handoff
 
+## Patterns between files on the command line (`#96`)
+
+- `cloth-template import <file.dxf|file.svg> <out.json>` and `cloth-template print <template>
+  <out.pdf|out.svg> [--paper] [--size] [--no-cover]` (`src/convert.rs`), with the readers and the
+  print of the window. Both report as JSON what was left behind. `export::print_pattern_svg_in`
+  prints the SVG sheet in one size. No physics, solver or file-format change.
+- What survives in each format, and the rule for nested outlines:
+  [interoperability](interoperability.md#converting-on-the-command-line). Tests: `tests/convert.rs`.
+- **Limits:** PDF files are not read. The importer takes every outermost outline; there is no option
+  to choose pieces. The SVG print cannot be imported as it is, because of its labels and ruler.
+
 ## v0.2.9 community fixes (`t3/v029-comunidad` from `89979c7`) — 18 December 2026
 
 No physics, solver or file-format change.

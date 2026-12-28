@@ -365,7 +365,16 @@ pub(crate) fn print_layout(template: &GarmentTemplate) -> Result<PrintLayout, St
 /// the sewing-line notch markers. This remains a single sheet: page tiling and
 /// printer scaling are deliberately outside this export's scope.
 pub fn print_pattern_svg(template: &GarmentTemplate) -> Result<String, String> {
-    let (printed, panel_sizes) = resolve_for_print(template, None)?;
+    print_pattern_svg_in(template, None)
+}
+
+/// [`print_pattern_svg`] in the size asked for, by its id or name; the sizes on show when
+/// `None`.
+pub fn print_pattern_svg_in(
+    template: &GarmentTemplate,
+    size: Option<&str>,
+) -> Result<String, String> {
+    let (printed, panel_sizes) = resolve_for_print(template, size)?;
     printed.compile()?;
     print_pattern_svg_validated(&printed, &panel_sizes)
 }

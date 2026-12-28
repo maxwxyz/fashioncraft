@@ -4,6 +4,11 @@ File › Snapshot › 2D patterns at 1:1 saves the pieces at their actual size a
 SVG sheet). The PDF is made so a print comes out right the first time, at home or at a print
 shop.
 
+On the command line, `cloth-template print garment.json pattern.pdf --paper a4 --size L` writes the
+same file. The papers are `a4`, `letter`, `a3`, `a0`, `36x48`, `roll24`, `roll36`, `roll42`, `sheet`
+and `projector`; `--no-cover` leaves out the page of instructions. The words are English and there is
+no printer correction.
+
 ## Papers
 
 | Paper | Pages |

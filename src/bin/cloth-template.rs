@@ -1,6 +1,8 @@
 //! A CPU-only frontend; never imports eframe/wgpu or opens a window.
 use clap::{Parser, Subcommand};
 use fashioncraft::{
+    convert,
+    fitting::FittingProject,
     garment::{GarmentTemplate, dxf_aama, export, grading, production_metrics},
     solver::{ReferenceSolver, SolverSettings},
 };
@@ -66,6 +68,35 @@ enum Command {
     /// imported, as JSON. A rule table (`.rul`) beside it is read too.
     DxfInspect {
         file: PathBuf,
+    },
+    /// Read a DXF or SVG pattern into a new garment template. Reports the pieces and what was
+    /// not imported, as JSON.
+    Import {
+        /// A .dxf (AAMA, ASTM or generic) or .svg file.
+        file: PathBuf,
+        output: PathBuf,
+        /// Millimetres per drawing unit, for a generic DXF without units or with wrong ones.
+        #[arg(long)]
+        mm_per_unit: Option<f64>,
+    },
+    /// Write the pieces at their true size, as a tiled PDF or as one SVG sheet, by the output's
+    /// ending. Reports the pages and what a print does not hold, as JSON.
+    Print {
+        /// A garment template, or a .fcraft project.
+        template: PathBuf,
+        output: PathBuf,
+        /// For a PDF: a4, letter, a3, a0, 36x48, roll24, roll36, roll42, sheet or projector.
+        #[arg(long)]
+        paper: Option<String>,
+        /// The size to print, by its name; the size on show when absent.
+        #[arg(long)]
+        size: Option<String>,
+        /// Leave out the first page with the instructions and the page map.
+        #[arg(long)]
+        no_cover: bool,
+        /// Read the template embedded in a fitting-project v1 JSON.
+        #[arg(long)]
+        project: bool,
     },
     /// Write the garment in one size of its grading, as an ungraded template.
     GradeSize {
@@ -283,6 +314,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }),
                 }))?
             );
+        }
+        Command::Import {
+            file,
+            output,
+            mm_per_unit,
+        } => {
+            let (template, report) = convert::import(&file, mm_per_unit)?;
+            template.save(&output)?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Command::Print {
+            template,
+            output,
+            paper,
+            size,
+            no_cover,
+            project,
+        } => {
+            let t = if project || fashioncraft::fcraft::is_archive_path(&template) {
+                FittingProject::load(&template)?.template
+            } else {
+                GarmentTemplate::load(&template)?
+            };
+            let paper = paper.as_deref().map(convert::paper).transpose()?;
+            let (bytes, report) = convert::print(&t, &output, paper, size.as_deref(), !no_cover)?;
+            fs::write(&output, bytes)?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
         }
         Command::GradeSize {
             template,

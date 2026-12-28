@@ -8,15 +8,55 @@ Available-support table updated 2026-11-21. Later sections describe requirements
 |---|---|---|---|
 | ClothCraft fitting-project JSON v1 | Workspace File → Open and CLI `cloth-fit --project` | Workspace Save / Save As and CLI | Editable template, optional state and interactive settings; adjacent portable OBJ assets |
 | ClothCraft template JSON v1/v2 | Workspace template browser and `cloth-template` CLI | `template.json` | Named panels/boundaries, local metre coordinates, shared fabrics, grain, sewing and board metadata |
-| DXF-AAMA / DXF-ASTM (D6673) | File → Import → DXF-AAMA / ASTM patterns (the generic DXF importer hands apparel files over); CLI `cloth-template dxf-inspect` | File → Export → DXF-AAMA / ASTM patterns, either dialect, metric or english; CLI `cloth-template dxf-export` | One block per piece. Cut line (1), sew line (14), turn/curve points (2/3), notches (4; 80–83 read), grain line (7), internal lines (8), cutouts (11). `Piece Name`, `Quantity: R,L`, `Size`, `Material`; units declared by `Units: METRIC/ENGLISH`. The round trip keeps pieces, boundary lengths (under 0.1 mm), seam allowances, notches and grain axis. Grading: a `.RUL` rule table beside the DXF, written and read ([grading](grading.md)). Not carried: graded nests, mirror (fold) lines, drill holes; T, castle, check and U notches import as slits. Unsupported entities are listed before import. Opened in LibreCAD 2.2.1.6 and CADCraft 0.20.1 (general DXF CADs: blocks, layers and geometry correct); not yet checked in a pattern CAD. See [DXF-AAMA/ASTM](dxf-aama-astm.md) |
-| DXF (generic ASCII) | Workspace File → Import DXF patterns | None | Planar LINE, ARC, CIRCLE, LWPOLYLINE and legacy 2D POLYLINE/VERTEX on XY with the default extrusion; closed outlines only, HEADER units or an explicit millimetres-per-unit scale, source layers reported, excluded entities listed. No cut/sew/notch semantics, automatic holes or sewing inference. Apparel (AAMA/ASTM) files go to the importer above. See [pattern import](pattern-import.md) |
+| DXF-AAMA / DXF-ASTM (D6673) | File → Import → DXF-AAMA / ASTM patterns (the generic DXF importer hands apparel files over); CLI `cloth-template dxf-inspect` and `import` | File → Export → DXF-AAMA / ASTM patterns, either dialect, metric or english; CLI `cloth-template dxf-export` | One block per piece. Cut line (1), sew line (14), turn/curve points (2/3), notches (4; 80–83 read), grain line (7), internal lines (8), cutouts (11). `Piece Name`, `Quantity: R,L`, `Size`, `Material`; units declared by `Units: METRIC/ENGLISH`. The round trip keeps pieces, boundary lengths (under 0.1 mm), seam allowances, notches and grain axis. Grading: a `.RUL` rule table beside the DXF, written and read ([grading](grading.md)). Not carried: graded nests, mirror (fold) lines, drill holes; T, castle, check and U notches import as slits. Unsupported entities are listed before import. Opened in LibreCAD 2.2.1.6 and CADCraft 0.20.1 (general DXF CADs: blocks, layers and geometry correct); not yet checked in a pattern CAD. See [DXF-AAMA/ASTM](dxf-aama-astm.md) |
+| DXF (generic ASCII) | Workspace File → Import DXF patterns; CLI `cloth-template import` | None | Planar LINE, ARC, CIRCLE, LWPOLYLINE and legacy 2D POLYLINE/VERTEX on XY with the default extrusion; closed outlines only, HEADER units or an explicit millimetres-per-unit scale, source layers reported, excluded entities listed. No cut/sew/notch semantics, automatic holes or sewing inference. Apparel (AAMA/ASTM) files go to the importer above. See [pattern import](pattern-import.md) |
 | OBJ | Workspace File → Import avatar and CLI avatar surface geometry | Static garment and grain guides | Geometry only; no MTL, skinning, animation, normals/material round trip or reconstruction of sewing patterns. Export UVs are local metres, not a packed texture atlas. Triangulate complex avatar polygons before import |
 | glTF / GLB | Workspace File → Import avatar; static geometry only | `gltf_export::{glb, gltf, write}` and `*_with_options` (`GltfOptions`) | Metres, right-handed, Y-up. Static garment meshes with PBR materials, embedded textures, `TEXCOORD_0` (fabric UVs) and `TEXCOORD_1` (unit-square UV layout), optional morph-target takes, optional welded seams (`weld`), optional quad retopology triangulated to `mode: 4` (`retopology`), and optional rigged skeletal export (`skin`: 104-bone Anny or 19-bone fallback hierarchy, `inverseBindMatrices`, `JOINTS_0`/`WEIGHTS_0`, and `JOINTS_1`/`WEIGHTS_1` when 5–8 influences exist). Avatar import remains static-only (no skinning/animation). See [avatar import](avatar-import.md) |
 | FBX (binary 7.4) | Workspace File → Import avatar (`fbx_import`, static/bind-pose geometry) | `fbx_export::{fbx, write}` and `*_with_options` (`FbxOptions`) | Centimetres (`UnitScaleFactor = 1.0`), Y-up. Per-piece or welded (`weld`) garment meshes with `UVMap` and `UVLayout`, Phong materials + companion texture maps, optional native 4-vertex quad faces (`quads` or `retopology`), optional blend-shape takes, and optional skeletal skinning (`skin`: `LimbNode` hierarchy, `BindPose`, `Skin` + `Cluster` deformers with `Transform` and `TransformLink` in centimetres). Importer reads geometry in bind pose only |
-| SVG | Workspace File → Import SVG patterns (bounded subset) | Pattern preview and physical sewing outlines with stored draft markings | Input requires explicit physical units and accepts only closed outlines; no automatic holes, seam inference or raster tracing. Output: `patterns.svg` is an annotated preview; `patterns-print.svg` uses millimetres at actual size, with a 100 mm ruler. Stored seam allowances and notches are drawn when present. No nesting, grading, print tiling or cutting certification. See [SVG import](svg-import.md) |
+| SVG | Workspace File → Import SVG patterns (bounded subset); CLI `cloth-template import` | CLI `cloth-template print`; pattern preview and physical sewing outlines with stored draft markings | Input requires explicit physical units and accepts only closed outlines; no automatic holes, seam inference or raster tracing. Output: `patterns.svg` is an annotated preview; `patterns-print.svg` uses millimetres at actual size, with a 100 mm ruler. Stored seam allowances and notches are drawn when present. No nesting, grading, print tiling or cutting certification. See [SVG import](svg-import.md) |
 | Diagnostic JSON | No general interchange reader | Metrics/fiber frames | Research outputs; fibers are surface directions, not simulated yarns |
 
 The workspace's **Export** action writes these supported outputs together to its launch directory. It replaces fixed filenames. Native project Save/Open dialogs, portable OBJ assets and local recovery are available; export still uses the session folder. See [document contracts](documents-and-sewing.md).
+
+## Converting on the command line
+
+```text
+cloth-template import pattern.dxf garment.json
+cloth-template import drawing.dxf garment.json --mm-per-unit 25.4
+cloth-template import pattern.svg garment.json
+cloth-template print garment.json pattern.pdf --paper a4 --size L
+cloth-template print garment.json pattern.svg
+cloth-template dxf-export garment.json pattern.dxf --dialect astm
+```
+
+`import` makes a new garment with the readers of the window; `print` writes the 1:1 PDF or SVG
+sheet of the window ([printing](printing.md)). They run on the CPU, without a window
+(`src/convert.rs`). Each prints JSON: the pieces read or the pages written, and under
+`not_imported` or `not_written` what was left behind. A template comes between two formats, so
+DXF to PDF is `import` and then `print`. PDF files are not read.
+
+Nobody reviews an import on the command line, so it does not guess: every closed outline that
+lies in no other becomes a piece, and an outline inside another one (a hole, a sewing line or a
+smaller size) is listed and left out. A generic DXF without units is refused until
+`--mm-per-unit` says how large it is.
+
+What survives, by format:
+
+| | AAMA / ASTM DXF, out and in | Generic DXF, in | SVG, in | PDF or SVG print, out |
+|---|---|---|---|---|
+| Scale | Kept | From the file or `--mm-per-unit` | From the file's units | Kept, 1:1 |
+| Curves | Written as points, read back as curves | Short straight boundaries | Short straight boundaries | Short straight lines |
+| Layers | Read by their meaning | Named in the report only | None | None |
+| Piece names | Kept | From a label on the piece | From `data-name` or `id` | Printed as text |
+| Grain | Kept | Lost | Lost | Drawn |
+| Notches | Kept as slits or V | Lost | Lost | Drawn |
+| Seam allowance | Kept | Lost: one outline is read | Lost: one outline is read | Drawn as the cutting line |
+| Sizes | With the `.rul` file beside the DXF | Lost | Lost | One size in each file |
+| Sewing | Lost | Lost | Lost | Lost |
+
+`tests/convert.rs` takes the bundled T-shirt through AAMA in millimetres, ASTM in inches and the
+sewing outlines of the SVG print: every boundary comes back within 0.1 mm. The SVG print as a
+whole is **not** read back, because its labels and ruler are outside the SVG subset.
 
 ## Physical SVG export
 

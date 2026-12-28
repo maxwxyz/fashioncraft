@@ -1,6 +1,6 @@
 //! Values of a construction, each worked out when first asked for. The order steps are
 //! listed in does not matter; one that needs itself is reported with the way round.
-use super::{Construction, DraftUnit, StepOp, VariableKind, expr};
+use super::{Construction, DraftUnit, StepOp, Variable, VariableKind, expr};
 use crate::garment::{curves, markings::polyline_length};
 use expr::{Quantity, Scope};
 use glam::DVec2;
@@ -96,34 +96,6 @@ impl Evaluator<'_> {
             let v = &construction.variables[*i];
             let own = self.size.and_then(|s| s.get(name)).unwrap_or(&v.value);
             let value = self.quantity(name, own, v.kind)?;
-            let shown = |x: f64| match v.kind {
-                VariableKind::Length => {
-                    let unit = construction.unit;
-                    format!("{:.2} {}", x / unit.metres(), unit.symbol())
-                }
-                VariableKind::Angle => format!("{:.2}°", x.to_degrees()),
-                VariableKind::Number => format!("{x:.4}"),
-            };
-            if let Some(min) = &v.min {
-                let min = self.quantity(name, min, v.kind)?;
-                if value < min {
-                    return Err(format!(
-                        "{name} is {}, below its minimum of {}",
-                        shown(value),
-                        shown(min)
-                    ));
-                }
-            }
-            if let Some(max) = &v.max {
-                let max = self.quantity(name, max, v.kind)?;
-                if value > max {
-                    return Err(format!(
-                        "{name} is {}, above its maximum of {}",
-                        shown(value),
-                        shown(max)
-                    ));
-                }
-            }
             return Ok(Shape::Value(match v.kind {
                 VariableKind::Length => Quantity::length(value),
                 VariableKind::Angle => Quantity::angle(value),
@@ -192,6 +164,40 @@ impl Evaluator<'_> {
             return Err(format!("{name} has no finite position"));
         }
         Ok(Shape::Point(point))
+    }
+    /// Whether a variable keeps its limits. Checked once all of them have their values: a limit
+    /// is not something its variable is worked out from, so `waist` can be at most `hip` while
+    /// `hip` is a multiple of `waist`.
+    fn check_limits(&mut self, v: &Variable) -> Result<(), String> {
+        let name = &v.name;
+        let Quantity { value, .. } = self.value(name)?;
+        let unit = self.construction.unit;
+        let shown = |x: f64| match v.kind {
+            VariableKind::Length => format!("{:.2} {}", x / unit.metres(), unit.symbol()),
+            VariableKind::Angle => format!("{:.2}°", x.to_degrees()),
+            VariableKind::Number => format!("{x:.4}"),
+        };
+        if let Some(min) = &v.min {
+            let min = self.quantity(name, min, v.kind)?;
+            if value < min {
+                return Err(format!(
+                    "{name} is {}, below its minimum of {}",
+                    shown(value),
+                    shown(min)
+                ));
+            }
+        }
+        if let Some(max) = &v.max {
+            let max = self.quantity(name, max, v.kind)?;
+            if value > max {
+                return Err(format!(
+                    "{name} is {}, above its maximum of {}",
+                    shown(value),
+                    shown(max)
+                ));
+            }
+        }
+        Ok(())
     }
     fn quantity(&mut self, of: &str, text: &str, kind: VariableKind) -> Result<f64, String> {
         let unit = self.construction.unit;
@@ -334,9 +340,14 @@ impl Construction {
             chain: Vec::new(),
             trial: BTreeMap::new(),
         };
-        for name in (self.variables.iter().map(|v| &v.name)).chain(self.steps.iter().map(|s| &s.id))
-        {
-            evaluator.shape(name)?;
+        for v in &self.variables {
+            evaluator.shape(&v.name)?;
+        }
+        for v in &self.variables {
+            evaluator.check_limits(v)?;
+        }
+        for step in &self.steps {
+            evaluator.shape(&step.id)?;
         }
         Ok(Solved {
             values: evaluator.memo,

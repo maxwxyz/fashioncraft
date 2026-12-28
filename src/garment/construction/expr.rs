@@ -452,19 +452,33 @@ pub fn evaluate(text: &str, scope: &mut impl Scope) -> Result<Quantity, String> 
     Ok(q)
 }
 
-/// Every name `text` mentions that is not a function or a unit.
-pub fn names(text: &str) -> Result<BTreeSet<String>, String> {
+/// Where `text` mentions a name that is not a function or a unit.
+fn mentions(text: &str) -> Result<Vec<(String, std::ops::Range<usize>)>, String> {
     let tokens = tokens(text)?;
-    let mut out = BTreeSet::new();
-    for (i, (token, _)) in tokens.iter().enumerate() {
+    let mut out = Vec::new();
+    for (i, (token, range)) in tokens.iter().enumerate() {
         let Token::Name(name) = token else { continue };
         let call = matches!(tokens.get(i + 1), Some((Token::Sign('('), _)));
         let unit = i > 0
             && matches!(tokens[i - 1].0, Token::Number(_))
             && matches!(name.as_str(), "mm" | "cm" | "m" | "in" | "deg");
         if !call && !unit {
-            out.insert(name.clone());
+            out.push((name.clone(), range.clone()));
         }
+    }
+    Ok(out)
+}
+
+/// Every name `text` mentions that is not a function or a unit.
+pub fn names(text: &str) -> Result<BTreeSet<String>, String> {
+    Ok(mentions(text)?.into_iter().map(|(name, _)| name).collect())
+}
+
+/// `text` with `prefix` in front of every name it mentions.
+pub fn prefixed(text: &str, prefix: &str) -> Result<String, String> {
+    let mut out = text.to_owned();
+    for (_, range) in mentions(text)?.iter().rev() {
+        out.insert_str(range.start, prefix);
     }
     Ok(out)
 }

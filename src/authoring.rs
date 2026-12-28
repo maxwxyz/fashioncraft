@@ -2555,6 +2555,39 @@ fn freeze_layouts_if_moving(
     }
 }
 
+/// What [`Command::SetVariables`] would do, before it is applied.
+#[derive(Clone, Debug)]
+pub struct VariablesPreview {
+    /// The garment with its outlines moved. It is not meshed, and may hold unequal seams.
+    pub template: GarmentTemplate,
+    /// The seams that would be refused because their sides no longer match.
+    pub unequal: Vec<crate::garment::construction::apply::UnequalSeam>,
+}
+
+/// The outlines `values` would give, and the seams that would no longer match. This does not
+/// compile the garment, so it is quick enough to follow typing; applying checks the rest.
+pub fn preview_variables(
+    source: &GarmentTemplate,
+    values: &std::collections::BTreeMap<String, String>,
+) -> Result<VariablesPreview, String> {
+    let mut template = source.clone();
+    set_variables(&mut template, values)?;
+    linked::synchronize(source, &mut template)?;
+    let unequal = crate::garment::construction::apply::unequal_seams(&template);
+    Ok(VariablesPreview { template, unequal })
+}
+
+fn set_variables(
+    template: &mut GarmentTemplate,
+    values: &std::collections::BTreeMap<String, String>,
+) -> Result<(), String> {
+    let old =
+        (template.construction.clone()).ok_or("This garment has no construction with variables")?;
+    let new = old.with_values(values)?;
+    freeze_layouts_if_moving(template, Some(&old), &new);
+    crate::garment::construction::apply::rebuild(template, new)
+}
+
 fn panel_index(template: &GarmentTemplate, id: &str) -> Result<usize, String> {
     template
         .panels
@@ -3674,13 +3707,7 @@ pub fn apply(source: &GarmentTemplate, command: Command) -> Result<Edit, String>
                 None => template.construction = None,
             }
         }
-        Command::SetVariables { values } => {
-            let old = (template.construction.clone())
-                .ok_or("This garment has no construction with variables")?;
-            let new = old.with_values(&values)?;
-            freeze_layouts_if_moving(&mut template, Some(&old), &new);
-            crate::garment::construction::apply::rebuild(&mut template, new)?;
-        }
+        Command::SetVariables { values } => set_variables(&mut template, &values)?,
         Command::AlignPanels {
             panels,
             reference,

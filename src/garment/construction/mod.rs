@@ -200,6 +200,95 @@ impl Construction {
         }
         Ok(out)
     }
+    /// The construction with `prefix` in front of every variable and step.
+    fn prefixed(&self, prefix: &str) -> Result<Self, String> {
+        let mut out = self.clone();
+        let text = |t: &mut String| -> Result<(), String> {
+            *t = expr::prefixed(t, prefix)?;
+            Ok(())
+        };
+        let name = |n: &mut String| n.insert_str(0, prefix);
+        for v in &mut out.variables {
+            name(&mut v.name);
+            for t in std::iter::once(&mut v.value)
+                .chain(&mut v.min)
+                .chain(&mut v.max)
+            {
+                text(t)?;
+            }
+        }
+        for step in &mut out.steps {
+            name(&mut step.id);
+            let (points, texts): (Vec<&mut String>, Vec<&mut String>) = match &mut step.op {
+                StepOp::Point { x, y } => (vec![], vec![x, y]),
+                StepOp::Offset { from, dx, dy } => (vec![from], vec![dx, dy]),
+                StepOp::Polar {
+                    from,
+                    angle,
+                    distance,
+                } => (vec![from], vec![angle, distance]),
+                StepOp::Along { from, to, distance } => (vec![from, to], vec![distance]),
+                StepOp::Foot { from, a, b } | StepOp::Mirror { from, a, b } => {
+                    (vec![from, a, b], vec![])
+                }
+                StepOp::Cross { a, b, c, d } => (vec![a, b, c, d], vec![]),
+                StepOp::Curve { from, c1, c2, to } => (vec![from, c1, c2, to], vec![]),
+                StepOp::Solve {
+                    value,
+                    goal,
+                    low,
+                    high,
+                } => (vec![], vec![value, goal, low, high]),
+            };
+            points.into_iter().for_each(name);
+            texts.into_iter().try_for_each(text)?;
+        }
+        for binding in &mut out.bindings {
+            (binding.points.values_mut())
+                .chain(binding.curves.values_mut())
+                .for_each(name);
+        }
+        for values in out.sizes.values_mut() {
+            *values = std::mem::take(values)
+                .into_iter()
+                .map(|(n, v)| Ok((format!("{prefix}{n}"), expr::prefixed(&v, prefix)?)))
+                .collect::<Result<_, String>>()?;
+        }
+        Ok(out)
+    }
+    /// This construction and the one of a garment added to it. Its names get `word` in front
+    /// (`skirt_waist`) when one of them is taken here.
+    pub fn joined(&self, added: &Self, word: &str) -> Result<Self, String> {
+        if self.unit != added.unit {
+            return Err("The two constructions are in different units".into());
+        }
+        let names = |c: &Self| -> std::collections::BTreeSet<String> {
+            (c.variables.iter().map(|v| v.name.clone()))
+                .chain(c.steps.iter().map(|s| s.id.clone()))
+                .collect()
+        };
+        let taken = names(self);
+        let word: String = (word.chars())
+            .map(|c| if c.is_alphanumeric() { c } else { '_' })
+            .collect();
+        let mut added = added.clone();
+        let mut n = 1;
+        let original = added.clone();
+        while !taken.is_disjoint(&names(&added)) {
+            let count = if n == 1 { String::new() } else { n.to_string() };
+            added = original.prefixed(&format!("{word}{count}_"))?;
+            n += 1;
+        }
+        let mut out = self.clone();
+        out.variables.extend(added.variables);
+        out.steps.extend(added.steps);
+        out.bindings.extend(added.bindings);
+        for (size, values) in added.sizes {
+            out.sizes.entry(size).or_default().extend(values);
+        }
+        out.validate()?;
+        Ok(out)
+    }
     /// Checks names, counts and every value, in the base size and in each other size.
     pub fn validate(&self) -> Result<(), String> {
         if self.variables.len() > MAX_ENTRIES || self.steps.len() > MAX_ENTRIES {

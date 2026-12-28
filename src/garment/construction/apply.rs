@@ -163,6 +163,31 @@ pub fn rebuild(template: &mut GarmentTemplate, new: Construction) -> Result<(), 
     Ok(())
 }
 
+/// A seam whose sides would no longer have the same length, metres.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnequalSeam {
+    pub id: String,
+    pub a_m: f64,
+    pub b_m: f64,
+}
+
+/// The seams of `template` that may not ease and whose sides differ, as the compiler refuses
+/// them.
+pub fn unequal_seams(template: &GarmentTemplate) -> Vec<UnequalSeam> {
+    let lengths = grading::apply::seam_lengths(template);
+    (template.seams.iter())
+        .filter(|s| !s.allow_ease)
+        .filter_map(|s| {
+            let (a_m, b_m) = *lengths.get(&s.id)?;
+            ((a_m - b_m).abs() > 1e-8 * a_m.max(b_m)).then(|| UnequalSeam {
+                id: s.id.clone(),
+                a_m,
+                b_m,
+            })
+        })
+        .collect()
+}
+
 type Moves = BTreeMap<String, (BTreeMap<String, DVec2>, BTreeMap<String, [DVec2; 2]>)>;
 
 fn move_panels(template: &mut GarmentTemplate, moves: &Moves) -> Result<(), String> {

@@ -585,3 +585,314 @@ fn sizes_of_variables_become_grade_rules() {
         &outline(&presets::skirt(&m, 3).unwrap(), 1),
     );
 }
+
+/// Every garment that is drafted with its construction, by name, with the plain draft of the
+/// same measurements after `values` were changed.
+type Case = (
+    &'static str,
+    GarmentTemplate,
+    GarmentTemplate,
+    Vec<(&'static str, &'static str)>,
+);
+
+fn drafts() -> Vec<Case> {
+    use presets::{DressMeasurements, ShirtMeasurements, TrousersMeasurements, TshirtMeasurements};
+    let d = Default::default();
+    vec![
+        (
+            "skirt",
+            blocks::skirt(&d, 2).unwrap(),
+            presets::skirt(
+                &SkirtMeasurements {
+                    waist_m: 0.88,
+                    hip_m: 1.12,
+                    length_m: 0.7,
+                    ..Default::default()
+                },
+                2,
+            )
+            .unwrap(),
+            vec![("waist", "88"), ("hip", "112"), ("length", "70")],
+        ),
+        (
+            "t-shirt",
+            blocks::tshirt(&Default::default(), 2).unwrap(),
+            presets::tshirt(
+                &TshirtMeasurements {
+                    bust_m: 1.04,
+                    hip_m: 1.08,
+                    shoulder_m: 0.47,
+                    sleeve_m: 0.4,
+                    cuff_m: 0.46,
+                    length_m: 0.7,
+                    ..Default::default()
+                },
+                2,
+            )
+            .unwrap(),
+            vec![
+                ("bust", "104"),
+                ("hip", "108"),
+                ("shoulder", "47"),
+                ("sleeve", "40"),
+                ("cuff", "46"),
+                ("length", "700 mm"),
+            ],
+        ),
+        (
+            "dress",
+            blocks::dress(&Default::default(), 2).unwrap(),
+            presets::dress(
+                &DressMeasurements {
+                    bust_m: 0.96,
+                    hip_m: 1.0,
+                    shoulder_m: 0.4,
+                    length_m: 1.1,
+                    flare_m: 0.5,
+                    ..Default::default()
+                },
+                2,
+            )
+            .unwrap(),
+            vec![
+                ("bust", "96"),
+                ("hip", "100"),
+                ("shoulder", "40"),
+                ("length", "110"),
+                ("flare", "50"),
+            ],
+        ),
+        (
+            "shirt",
+            blocks::shirt(&Default::default(), 2).unwrap(),
+            presets::shirt(
+                &ShirtMeasurements {
+                    bust_m: 1.0,
+                    hip_m: 1.06,
+                    shoulder_m: 0.43,
+                    upper_arm_m: 0.33,
+                    sleeve_m: 0.3,
+                    cuff_m: 0.36,
+                    ..Default::default()
+                },
+                2,
+            )
+            .unwrap(),
+            vec![
+                ("bust", "100"),
+                ("hip", "106"),
+                ("shoulder", "43"),
+                ("upper_arm", "33"),
+                ("sleeve", "30"),
+                ("cuff", "36"),
+            ],
+        ),
+        (
+            "trousers",
+            blocks::trousers(&Default::default(), 2).unwrap(),
+            presets::trousers(
+                &TrousersMeasurements {
+                    waist_m: 0.86,
+                    hip_m: 1.1,
+                    rise_m: 0.29,
+                    length_m: 0.9,
+                    hem_m: 0.5,
+                    ..Default::default()
+                },
+                2,
+            )
+            .unwrap(),
+            vec![
+                ("waist", "86"),
+                ("hip", "110"),
+                ("rise", "29"),
+                ("length", "90"),
+                ("hem", "50"),
+            ],
+        ),
+    ]
+}
+
+#[test]
+fn every_draft_changes_into_the_fresh_draft() {
+    for (name, t, fresh, values) in drafts() {
+        let changed = set(&t, &values).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(changed.panels.len(), fresh.panels.len());
+        for k in 0..fresh.panels.len() {
+            let (a, b) = (outline(&changed, k), outline(&fresh, k));
+            for (a, b) in a.iter().zip(&b) {
+                assert!(
+                    a.distance(*b) < 1e-9,
+                    "{name}, {}: {a} is not {b}",
+                    t.panels[k].id
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_changed_leg_stays_at_the_middle_of_the_body() {
+    let (_, t, _, values) = drafts().pop().unwrap();
+    let changed = set(&t, &values).unwrap();
+    for k in 0..4 {
+        let crotch = |t: &GarmentTemplate| {
+            let p = &t.panels[k];
+            let q = p.polygon.as_ref().unwrap();
+            // The crotch point lies between the crotch edge and the inside leg.
+            let (a, b) = (
+                q.edges.iter().position(|e| e == "crotch").unwrap(),
+                q.edges.iter().position(|e| e == "inseam").unwrap(),
+            );
+            let q = q.points[if (a + 1) % q.points.len() == b { b } else { a }];
+            p.placement.transform(glam::DVec3::new(q.x, -q.y, 0.)).x
+        };
+        assert!((crotch(&changed) - crotch(&t)).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn every_draft_keeps_edits_through_a_file_and_a_change() {
+    for (name, t, _, values) in drafts() {
+        // A notch, a point added to the hem and a corner of it pulled down.
+        let id = t.panels[0].id.clone();
+        let edited = edit(
+            &t,
+            Command::SplitBoundary {
+                panel: id.clone(),
+                edge: "hem".into(),
+                at_m: 0.05,
+            },
+        );
+        let hem = |t: &GarmentTemplate| {
+            let q = t.panels[0].polygon.as_ref().unwrap();
+            q.edges.iter().position(|e| e == "hem").unwrap()
+        };
+        let edited = edit(
+            &edited,
+            Command::MovePointGroups {
+                groups: vec![(id.clone(), vec![hem(&edited) + 1])],
+                board_delta: DVec2::new(0., 0.02),
+            },
+        );
+        let edited = edit(
+            &edited,
+            Command::SetNotch {
+                panel: id,
+                edge: "hem".into(),
+                index: None,
+                notch: Notch::new(0.5, 0.004, NotchKind::Slit),
+            },
+        );
+        let file = serde_json::to_string(&edited).unwrap();
+        let read: GarmentTemplate = serde_json::from_str(&file).unwrap();
+        let changed = set(&read, &values).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let polygon = changed.panels[0].polygon.as_ref().unwrap();
+        assert_eq!(polygon.notches["hem"].len(), 1, "{name}");
+        assert_eq!(
+            polygon.points.len(),
+            t.panels[0].polygon.as_ref().unwrap().points.len() + 1,
+            "{name}"
+        );
+        // The old values give the edited garment again.
+        let construction = t.construction.as_ref().unwrap();
+        let old: Vec<(&str, &str)> = (values.iter())
+            .map(|(n, _)| {
+                let v = construction.variables.iter().find(|v| v.name == *n);
+                (*n, v.unwrap().value.as_str())
+            })
+            .collect();
+        let back = set(&changed, &old).unwrap();
+        for k in 1..t.panels.len() {
+            assert_close(&outline(&back, k), &outline(&edited, k));
+        }
+        // The added point follows by its share of the hem, measured along the outline as it
+        // is, so it comes back to within a tenth of a millimetre rather than exactly.
+        for (a, b) in outline(&back, 0).iter().zip(&outline(&edited, 0)) {
+            assert!(a.distance(*b) < 1e-4, "{name}: {a} is not {b}");
+        }
+    }
+}
+
+#[test]
+fn a_draft_refuses_what_its_measurements_refuse() {
+    for (k, values, reason) in [
+        (0, [("waist", "120")], "waist"),
+        (1, [("sleeve", "9")], "sleeve_reach"),
+        (2, [("length", "55")], "length"),
+        (3, [("sleeve", "13")], "sleeve"),
+        (4, [("hem", "110")], "hem"),
+    ] {
+        let (name, t, ..) = drafts().swap_remove(k);
+        let error = set(&t, &values).err().unwrap_or_else(|| panic!("{name}"));
+        assert!(error.contains(reason), "{name}: {error}");
+    }
+}
+
+#[test]
+fn a_preview_is_the_change_and_lists_the_seams_that_no_longer_match() {
+    let t = skirt();
+    let values = |v: &str| BTreeMap::from([("length".to_string(), v.to_string())]);
+    let preview = authoring::preview_variables(&t, &values("70")).unwrap();
+    assert!(preview.unequal.is_empty());
+    let applied = set(&t, &[("length", "70")]).unwrap();
+    for k in 0..2 {
+        assert_close(&outline(&preview.template, k), &outline(&applied, k));
+        assert_eq!(
+            preview.template.panels[k].layout_2d,
+            applied.panels[k].layout_2d
+        );
+    }
+    // With only the front bound, both sides below the hip stop matching.
+    let mut one = t;
+    one.construction.as_mut().unwrap().bindings.truncate(1);
+    let preview = authoring::preview_variables(&one, &values("70")).unwrap();
+    let ids: Vec<&str> = preview.unequal.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(ids, ["side-right", "side-left"]);
+    assert!(preview.unequal.iter().all(|s| s.a_m > s.b_m + 0.1));
+    assert!(set(&one, &[("length", "70")]).is_err());
+}
+
+#[test]
+fn joined_constructions_keep_both_sets_of_names() {
+    let mut all = drafts();
+    let (skirt, shirt) = (all.remove(0).1, all.remove(2).1);
+    let (a, b) = (skirt.construction.unwrap(), shirt.construction.unwrap());
+    let joined = a.joined(&b, "t-shirt").unwrap();
+    let solved = joined.solve().unwrap();
+    let (first, second) = (a.solve().unwrap(), b.solve().unwrap());
+    assert_eq!(solved.number("hip"), first.number("hip"));
+    for v in &b.variables {
+        assert_eq!(
+            solved.number(&format!("t_shirt_{}", v.name)),
+            second.number(&v.name),
+            "{}",
+            v.name
+        );
+    }
+    // A third one finds a name that is free.
+    let three = joined.joined(&b, "t-shirt").unwrap();
+    assert!(three.variables.iter().any(|v| v.name == "t_shirt2_hip"));
+    assert_eq!(
+        expr::prefixed("dist(A, B) + 2 cm*sin(a)", "x_").unwrap(),
+        "dist(x_A, x_B) + 2 cm*sin(x_a)"
+    );
+}
+
+/// A measurement may be a formula of another one that limits it: every draft has such pairs.
+#[test]
+fn a_limit_is_no_circle() {
+    let skirt = blocks::skirt(&Default::default(), 2).unwrap();
+    let change = |value: &str| {
+        let values = BTreeMap::from([("hip".to_owned(), value.to_owned())]);
+        authoring::apply(&skirt, Command::SetVariables { values })
+    };
+    let wider = change("waist*1.6").unwrap().template;
+    let solved = wider.construction.unwrap().solve().unwrap();
+    let ratio = solved.number("hip").unwrap() / solved.number("waist").unwrap();
+    assert!((ratio - 1.6).abs() < 1e-12);
+    let Err(e) = change("waist*0.9") else {
+        panic!("a hip narrower than the waist was accepted");
+    };
+    assert!(e.contains("minimum") || e.contains("maximum"), "{e}");
+}
